@@ -1,28 +1,38 @@
 import requests
-from colorama import Fore, Style
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 
-def run_dir_scan(domain):
-    print(Fore.LIGHTBLACK_EX + f"[*] Starting Directory Enumeration for {domain}...")
-    try:
-        with open("ReconTools/wordlists/directory.txt", "r") as file:
-            dir_list = [line.strip() for line in file]
-        check_dir(domain, dir_list)
-        print(Fore.LIGHTBLACK_EX + "\n|Directory Scan Completed| \n" + Style.RESET_ALL)
-        print("\n")
+def scan_directories(
+    domain: str,
+    wordlist: Path,
+    workers: int = 50,
+    timeout: float = 2.0,
+    scheme: str = "http",
+) -> list[dict]:
+    if not wordlist.is_file():
+        print(f"[!] Directory wordlist not found: {wordlist}")
+        return []
 
-    except FileNotFoundError:
-        print(Fore.RED + "[!] Error: Directory wordlist not found." + Style.RESET_ALL)
+    names = [line.strip().strip("/") for line in wordlist.read_text(encoding="utf-8").splitlines()
+             if line.strip()]
+    found: list[dict] = []
 
-
-def check_dir(domain, dir_list):
-    for dir in dir_list:
-        url = f"http://{domain}/{dir}"
+    def check(name: str) -> dict | None:
+        url = f"{scheme}://{domain}/{name}"
         try:
-            response = requests.get(url, timeout=3)
+            response = requests.get(url, timeout=timeout, allow_redirects=False)
             if response.status_code < 400:
-                print(Fore.LIGHTWHITE_EX + f"[+] Found: {url}" + Style.RESET_ALL)
-        except requests.ConnectionError:
-            print(Fore.RED + f"[!] Connection error for {url}" + Style.RESET_ALL)
-        except requests.Timeout:
-            print(Fore.RED + f"[!] Timeout error for {url}" + Style.RESET_ALL)
+                return {"url": url, "status": response.status_code}
+        except requests.RequestException:
+            return None
+        return None
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+        jobs = [executor.submit(check, name) for name in names]
+        for future in as_completed(jobs):
+            result = future.result()
+            if result:
+                found.append(result)
+                print(f"[+] {result['status']} {result['url']}")
+    return sorted(found, key=lambda item: item["url"])

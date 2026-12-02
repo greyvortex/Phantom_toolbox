@@ -12,7 +12,6 @@ Wired up in Recon.py as:
 
 import socket
 import re
-from colorama import Fore, Style
 
 IANA_WHOIS = "whois.iana.org"
 DEFAULT_PORT = 43
@@ -97,9 +96,9 @@ def _print_summary(raw_text):
             if val not in seen:
                 seen.append(val)
         for val in seen:
-            print(Fore.GREEN + f"  {label:<18}" + Style.RESET_ALL + f": {val}")
+            print(f"  {label:<18}: {val}")
     if not found_any:
-        print(Fore.YELLOW + "  No structured fields parsed — showing raw output below." + Style.RESET_ALL)
+        print("  No structured fields parsed - showing raw output below.")
 
 
 def whois_main(target, server=None, raw=False):
@@ -110,26 +109,34 @@ def whois_main(target, server=None, raw=False):
     server : optional specific WHOIS server to query directly (skips referrals)
     raw    : if True, print only the raw WHOIS response, skip the parsed summary
     """
-    print(Fore.CYAN + f"[+] Running WHOIS lookup on {target}" + Style.RESET_ALL)
+    print(f"[+] Running WHOIS lookup on {target}")
 
     try:
         raw_text = _perform_lookup(target, server)
     except socket.timeout:
-        print(Fore.RED + f"[-] WHOIS query timed out for '{target}'." + Style.RESET_ALL)
+        print(f"[-] WHOIS query timed out for '{target}'.")
         return None
     except socket.gaierror as e:
-        print(Fore.RED + f"[-] Could not resolve WHOIS server ({e})." + Style.RESET_ALL)
+        print(f"[-] Could not resolve WHOIS server ({e}).")
         return None
     except OSError as e:
-        print(Fore.RED + f"[-] Connection failed ({e})." + Style.RESET_ALL)
+        print(f"[-] Connection failed ({e}).")
         return None
 
     if raw:
         print(raw_text)
         return raw_text
 
-    print(Fore.CYAN + "-" * 50 + Style.RESET_ALL)
+    print("-" * 50)
     _print_summary(raw_text)
-    print(Fore.CYAN + "-" * 50 + Style.RESET_ALL)
+    print("-" * 50)
 
     return raw_text
+
+
+def lookup_whois(target: str, server=None) -> str | None:
+    """Return raw WHOIS text without terminal formatting."""
+    try:
+        return _perform_lookup(target, server)
+    except (socket.timeout, socket.gaierror, OSError):
+        return None
